@@ -26,8 +26,21 @@ import {
     AlertTriangle,
     RefreshCw,
     Wallet,
-    ImagePlus
+    ImagePlus,
+    Sparkles,
+    ChevronDown
 } from 'lucide-react';
+import {
+    AnimatePresence,
+    MotionConfig,
+    motion,
+    useMotionTemplate,
+    useMotionValue,
+    useMotionValueEvent,
+    useScroll,
+    useSpring
+} from 'framer-motion';
+import { AnimatedCounter, FadeInView, SPRING, useTypewriterPlaceholder } from './motion';
 import { api, ApiError } from './api';
 import { MAX_PHOTOS, optimizedImage, prepareImage, uploadConfigured, uploadImage } from './upload';
 
@@ -129,15 +142,11 @@ const CAMPUS_SERVICES = [
 const GLOBAL_CSS = `
 .cn-root { font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif; letter-spacing: normal; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 .cn-root * { letter-spacing: inherit; }
-@keyframes cn-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.cn-fade-up { animation: cn-fade-up .4s ease both; }
-@keyframes cn-pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
-.cn-pop { animation: cn-pop .2s ease both; }
-@media (prefers-reduced-motion: reduce) { .cn-fade-up, .cn-pop { animation: none; } }
+.tabular-nums { font-variant-numeric: tabular-nums; }
 `;
 
 const focusRing =
-    'focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1';
+    'focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-1';
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -174,17 +183,30 @@ const isNewListing = (p) => Date.now() - p.createdAt < THREE_DAYS;
 /* ------------------------------------------------------------------ */
 
 function Toast({ message, onClose }) {
-    if (!message) return null;
     return (
-        <div
-            role="status"
-            className="cn-pop fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-3"
-        >
-            <span>{message}</span>
-            <button onClick={onClose} aria-label="Dismiss" className="text-slate-400 hover:text-white">
-                <X className="w-3.5 h-3.5" />
-            </button>
-        </div>
+        <AnimatePresence>
+            {message && (
+                <motion.div
+                    key="cn-toast"
+                    role="status"
+                    initial={{ opacity: 0, y: 20, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 14, scale: 0.96 }}
+                    transition={SPRING}
+                    className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] bg-slate-900/95 backdrop-blur-md text-white text-xs font-medium px-4 py-3 rounded-2xl shadow-2xl border border-white/10 flex items-center gap-3"
+                >
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                    <span>{message}</span>
+                    <button
+                        onClick={onClose}
+                        aria-label="Dismiss"
+                        className="text-slate-400 hover:text-white transition"
+                    >
+                        <X className="w-3.5 h-3.5" />
+                    </button>
+                </motion.div>
+            )}
+        </AnimatePresence>
     );
 }
 
@@ -211,20 +233,20 @@ function Field({ label, error, children }) {
 }
 
 const inputCls =
-    'w-full px-3 py-2 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 outline-none bg-white';
+    'w-full px-3 py-2 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-sky-500/40 focus:border-sky-500 outline-none bg-white';
 
 function SkeletonCard() {
     return (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm animate-pulse">
-            <div className="h-48 bg-slate-200" />
+        <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm">
+            <div className="h-48 cn-shimmer" />
             <div className="p-5 space-y-3">
-                <div className="h-5 w-24 bg-slate-200 rounded" />
-                <div className="h-4 w-3/4 bg-slate-200 rounded" />
-                <div className="h-3 w-1/2 bg-slate-100 rounded" />
+                <div className="h-5 w-24 cn-shimmer rounded-md" />
+                <div className="h-4 w-3/4 cn-shimmer rounded-md" />
+                <div className="h-3 w-1/2 cn-shimmer rounded-md" />
                 <div className="flex gap-2 pt-2">
-                    <div className="h-5 w-16 bg-slate-100 rounded" />
-                    <div className="h-5 w-20 bg-slate-100 rounded" />
-                    <div className="h-5 w-14 bg-slate-100 rounded" />
+                    <div className="h-5 w-16 cn-shimmer rounded-md" />
+                    <div className="h-5 w-20 cn-shimmer rounded-md" />
+                    <div className="h-5 w-14 cn-shimmer rounded-md" />
                 </div>
             </div>
         </div>
@@ -232,65 +254,147 @@ function SkeletonCard() {
 }
 
 function PropertyCard({ property, saved, onToggleSave, onOpen, index }) {
+    const mouseX = useMotionValue(0);
+    const mouseY = useMotionValue(0);
+    const rotateX = useSpring(useMotionValue(0), { stiffness: 260, damping: 24 });
+    const rotateY = useSpring(useMotionValue(0), { stiffness: 260, damping: 24 });
+    const spotlight = useMotionTemplate`radial-gradient(240px circle at ${mouseX}px ${mouseY}px, rgba(56, 189, 248, 0.14), transparent 75%)`;
+
+    const handleMouseMove = (e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        mouseX.set(x);
+        mouseY.set(y);
+        const rx = ((y / rect.height) - 0.5) * -6;
+        const ry = ((x / rect.width) - 0.5) * 6;
+        rotateX.set(rx);
+        rotateY.set(ry);
+    };
+
+    const handleMouseLeave = () => {
+        rotateX.set(0);
+        rotateY.set(0);
+    };
+
     return (
-        <div
-            className="cn-fade-up bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition duration-200 flex flex-col"
-            style={{ animationDelay: `${Math.min(index, 8) * 45}ms` }}
+        <motion.div
+            layout
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            transition={{
+                layout: SPRING,
+                opacity: { duration: 0.25 },
+                y: { duration: 0.34, delay: Math.min(index, 8) * 0.04, ease: [0.22, 1, 0.36, 1] }
+            }}
+            style={{ rotateX, rotateY, transformPerspective: 900 }}
+            whileHover={{ y: -6 }}
+            onMouseMove={handleMouseMove}
+            onMouseLeave={handleMouseLeave}
+            className="relative bg-white/90 backdrop-blur-md rounded-2xl border border-blue-100/90 overflow-hidden shadow-md shadow-blue-950/5 hover:shadow-xl hover:shadow-blue-600/15 hover:border-blue-300/80 transition-shadow duration-300 flex flex-col group/card"
         >
-            <div className="relative h-48 bg-slate-200 overflow-hidden group">
+            <motion.div
+                aria-hidden="true"
+                style={{ background: spotlight }}
+                className="pointer-events-none absolute inset-0 z-10 opacity-0 group-hover/card:opacity-100 transition-opacity duration-300"
+            />
+            <div
+                onClick={() => onOpen(property)}
+                className="relative h-48 bg-slate-200 overflow-hidden group cursor-pointer"
+            >
                 <img
                     src={optimizedImage(property.images[0], 800)}
                     alt={property.title}
                     loading="lazy"
-                    className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
+                    className="w-full h-full object-cover group-hover:scale-[1.06] transition duration-500 ease-out"
                 />
-                <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/50 to-transparent" />
-                <div className="absolute top-3 left-3 flex flex-col items-start gap-1">
+                <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-950/65 via-slate-950/20 to-transparent" />
+                <div className="absolute top-3 left-3 flex flex-col items-start gap-1.5">
                     <StatusBadge status={property.status} />
                     {isNewListing(property) && (
-                        <span className="bg-indigo-600 text-white text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md shadow">
+                        <span className="bg-gradient-to-r from-sky-600 to-blue-600 text-white text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md shadow">
                             New
                         </span>
                     )}
                 </div>
-                <button
-                    onClick={() => onToggleSave(property.id)}
+                <motion.button
+                    whileHover={{ scale: 1.1 }}
+                    whileTap={{ scale: 0.85 }}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleSave(property.id);
+                    }}
                     aria-label={saved ? 'Remove from saved' : 'Save room'}
-                    className={`absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 backdrop-blur flex items-center justify-center shadow hover:scale-110 transition ${focusRing}`}
+                    className={`absolute top-3 right-3 w-8 h-8 rounded-full bg-white/95 backdrop-blur flex items-center justify-center shadow-md ${focusRing}`}
                 >
-                    <Heart className={`w-4 h-4 ${saved ? 'fill-rose-500 text-rose-500' : 'text-slate-500'}`} />
-                </button>
-                <div className="absolute bottom-3 left-3 bg-black/60 backdrop-blur-sm text-white text-xs font-medium px-2 py-1 rounded">
-                    {property.submitterRole}
+                    {saved && (
+                        <motion.span
+                            key={`ring-${property.id}`}
+                            aria-hidden="true"
+                            initial={{ scale: 0.9, opacity: 0.65 }}
+                            animate={{ scale: 1.85, opacity: 0 }}
+                            transition={{ duration: 0.45, ease: 'easeOut' }}
+                            className="absolute inset-0 rounded-full border-2 border-rose-400 pointer-events-none"
+                        />
+                    )}
+                    <motion.span
+                        key={saved ? 'saved' : 'unsaved'}
+                        initial={saved ? { scale: 0.8 } : { scale: 0.9 }}
+                        animate={saved ? { scale: [0.8, 1.25, 1.0] } : { scale: 1 }}
+                        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                        className="flex items-center justify-center"
+                    >
+                        <Heart
+                            className={`w-4 h-4 transition-colors duration-200 ${
+                                saved ? 'fill-rose-500 text-rose-500' : 'text-slate-500'
+                            }`}
+                        />
+                    </motion.span>
+                </motion.button>
+                <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
+                    <span className="bg-slate-950/65 backdrop-blur-md text-white text-[11px] font-medium px-2.5 py-1 rounded-lg border border-white/10">
+                        {property.submitterRole}
+                    </span>
+                    {property.images.length > 1 && (
+                        <span className="bg-slate-950/65 backdrop-blur-md text-white/90 text-[10px] font-semibold px-2 py-0.5 rounded-md">
+                            {property.images.length} photos
+                        </span>
+                    )}
                 </div>
             </div>
 
             <div className="p-5 flex-1 flex flex-col justify-between">
                 <div>
                     <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-xl font-bold text-slate-900">
+                        <span className="font-display text-xl font-extrabold bg-gradient-to-r from-blue-700 to-indigo-600 bg-clip-text text-transparent tabular-nums">
                             {formatINR(property.rent)}
-                            <span className="text-xs font-normal text-slate-500">/mo</span>
+                            <span className="text-xs font-normal text-slate-500 font-sans">/mo</span>
                         </span>
-                        <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                        <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">
                             {property.sharing}
                         </span>
                     </div>
 
-                    <h3 className="font-semibold text-slate-900 mt-2 line-clamp-1">{property.title}</h3>
+                    <h3
+                        onClick={() => onOpen(property)}
+                        className="font-display font-bold text-slate-900 mt-2 line-clamp-1 cursor-pointer hover:text-sky-600 transition-colors"
+                    >
+                        {property.title}
+                    </h3>
                     <p className="text-xs text-slate-500 flex items-center gap-1 mt-1">
-                        <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <MapPin className="w-3.5 h-3.5 text-sky-500/80 shrink-0" />
                         <span className="line-clamp-1">
                             {property.distance} • {property.hub}
                         </span>
                     </p>
 
-                    <div className="mt-3 flex flex-wrap gap-1">
-                        <span className="text-[11px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-md font-medium">
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                        <span className="text-[11px] bg-sky-50 text-sky-700 border border-sky-100 px-2 py-0.5 rounded-md font-semibold">
                             {property.gender === 'Any' ? 'Co-ed' : property.gender}
                         </span>
                         {property.amenities.slice(0, 3).map((a) => (
-                            <span key={a} className="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">
+                            <span key={a} className="text-[11px] bg-slate-100/90 text-slate-600 px-2 py-0.5 rounded-md">
                                 {a}
                             </span>
                         ))}
@@ -304,21 +408,30 @@ function PropertyCard({ property, saved, onToggleSave, onOpen, index }) {
 
                 <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between">
                     <span
-                        className={`text-xs font-medium ${property.availableBeds > 0 ? 'text-slate-500' : 'text-red-600'}`}
+                        className={`text-xs font-semibold flex items-center gap-1.5 ${
+                            property.availableBeds > 0 ? 'text-emerald-700' : 'text-rose-600'
+                        }`}
                     >
+                        <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                                property.availableBeds > 0 ? 'bg-emerald-500' : 'bg-rose-500'
+                            }`}
+                        />
                         {property.availableBeds > 0
                             ? `${property.availableBeds} ${property.availableBeds === 1 ? 'bed' : 'beds'} open`
                             : 'Fully booked'}
                     </span>
-                    <button
+                    <motion.button
+                        whileHover={{ scale: 1.03 }}
+                        whileTap={{ scale: 0.96 }}
                         onClick={() => onOpen(property)}
-                        className={`px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition ${focusRing}`}
+                        className={`px-3.5 py-1.5 bg-gradient-to-r from-slate-900 to-blue-900 hover:from-blue-600 hover:to-indigo-600 text-white text-xs font-semibold rounded-xl shadow-sm transition-all ${focusRing}`}
                     >
                         View Details
-                    </button>
+                    </motion.button>
                 </div>
             </div>
-        </div>
+        </motion.div>
     );
 }
 
@@ -333,16 +446,18 @@ function FilterPanel({ filters, setFilters, onReset, activeCount }) {
 
     const chip = (active) =>
         `px-3 py-1.5 rounded-lg text-xs font-medium transition ${focusRing} ${
-            active ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            active
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-500/20'
+                : 'bg-slate-100/90 text-slate-600 hover:bg-blue-50 hover:text-blue-700'
         }`;
 
     return (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5 text-xs">
+        <div className="bg-white/90 backdrop-blur-md rounded-2xl border border-blue-100/90 shadow-md shadow-blue-950/5 p-5 space-y-5 text-xs">
             <div className="flex items-center justify-between">
                 <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                    <SlidersHorizontal className="w-4 h-4 text-indigo-600" /> Filters
+                    <SlidersHorizontal className="w-4 h-4 text-sky-600" /> Filters
                     {activeCount > 0 && (
-                        <span className="bg-indigo-600 text-white rounded-full px-1.5 py-0.5 text-[10px]">
+                        <span className="bg-sky-600 text-white rounded-full px-1.5 py-0.5 text-[10px]">
                             {activeCount}
                         </span>
                     )}
@@ -350,7 +465,7 @@ function FilterPanel({ filters, setFilters, onReset, activeCount }) {
                 <button
                     onClick={onReset}
                     disabled={activeCount === 0}
-                    className="text-indigo-600 font-semibold disabled:text-slate-300 disabled:cursor-not-allowed"
+                    className="text-sky-600 font-semibold disabled:text-slate-300 disabled:cursor-not-allowed"
                 >
                     Clear all
                 </button>
@@ -406,7 +521,7 @@ function FilterPanel({ filters, setFilters, onReset, activeCount }) {
             <div>
                 <div className="flex items-center justify-between mb-1.5">
                     <label className="font-semibold text-slate-700">Max monthly rent</label>
-                    <span className="font-bold text-indigo-700">
+                    <span className="font-bold text-sky-700">
                         {filters.maxRent >= MAX_RENT ? 'Any' : formatINR(filters.maxRent)}
                     </span>
                 </div>
@@ -417,7 +532,7 @@ function FilterPanel({ filters, setFilters, onReset, activeCount }) {
                     step={500}
                     value={filters.maxRent}
                     onChange={(e) => set({ maxRent: Number(e.target.value) })}
-                    className="w-full accent-indigo-600"
+                    className="w-full accent-sky-600"
                 />
                 <div className="flex justify-between text-[10px] text-slate-400">
                     <span>₹3,000</span>
@@ -434,7 +549,7 @@ function FilterPanel({ filters, setFilters, onReset, activeCount }) {
                                 type="checkbox"
                                 checked={filters.amenities.includes(a)}
                                 onChange={() => toggleAmenity(a)}
-                                className="accent-indigo-600 w-3.5 h-3.5"
+                                className="accent-sky-600 w-3.5 h-3.5"
                             />
                             {a}
                         </label>
@@ -475,27 +590,106 @@ function HowItWorks() {
             text: 'Reserve a bed for 48 hours while you visit. The token is refundable.'
         }
     ];
+    const stepStyles = [
+        'from-blue-500 to-cyan-500 shadow-blue-500/25',
+        'from-emerald-500 to-teal-500 shadow-emerald-500/25',
+        'from-indigo-500 to-violet-500 shadow-indigo-500/25'
+    ];
     return (
-        <section className="pt-4">
-            <h2 className="text-lg font-bold text-slate-900">How CampusNest works</h2>
-            <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
-                {steps.map((s, i) => {
-                    const Icon = s.icon;
-                    return (
-                        <div key={s.title} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-                            <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                                    <Icon className="w-5 h-5" />
+        <FadeInView className="pt-6">
+            <section>
+                <h2 className="font-display text-xl font-bold text-slate-900">How CampusNest works</h2>
+                <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {steps.map((s, i) => {
+                        const Icon = s.icon;
+                        return (
+                            <motion.div
+                                key={s.title}
+                                initial={{ opacity: 0, y: 18 }}
+                                whileInView={{ opacity: 1, y: 0 }}
+                                viewport={{ once: true, amount: 0.2 }}
+                                transition={{ duration: 0.5, delay: i * 0.12, ease: [0.22, 1, 0.36, 1] }}
+                                whileHover={{ y: -4 }}
+                                className="bg-white/90 backdrop-blur-md border border-blue-100/90 rounded-2xl p-5 shadow-md shadow-blue-950/5 hover:shadow-lg hover:border-blue-300/80 transition-shadow"
+                            >
+                                <div className="flex items-center gap-3">
+                                    <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${stepStyles[i]} text-white shadow-md flex items-center justify-center`}>
+                                        <Icon className="w-5 h-5" />
+                                    </div>
+                                    <span className="text-[11px] font-bold tracking-wider text-blue-600/80">STEP {i + 1}</span>
                                 </div>
-                                <span className="text-xs font-bold text-slate-400">STEP {i + 1}</span>
+                                <h3 className="font-display mt-3 font-bold text-slate-900 text-sm">{s.title}</h3>
+                                <p className="mt-1 text-xs text-slate-500 leading-relaxed">{s.text}</p>
+                            </motion.div>
+                        );
+                    })}
+                </div>
+            </section>
+        </FadeInView>
+    );
+}
+
+const FAQS = [
+    {
+        q: 'Is there any brokerage fee on CampusNest?',
+        a: 'Zero brokerage. Every room is listed directly by landlords or outgoing/current students, so you only pay the actual rent and refundable deposit.'
+    },
+    {
+        q: 'How does the ₹1,000 refundable token hold work?',
+        a: 'Reserving a bed locks availability for 48 hours while you visit the property and talk to the owner. If you decide not to move in, the hold expires automatically.'
+    },
+    {
+        q: 'What does the Verified badge mean?',
+        a: 'Peer-submitted listings are checked by our campus verification team to confirm the address, rent, and owner contact details before receiving the Verified badge.'
+    }
+];
+
+function FaqSection() {
+    const [openIdx, setOpenIdx] = useState(0);
+    return (
+        <FadeInView delay={0.05} className="pt-4">
+            <section className="bg-white/90 backdrop-blur-md border border-blue-100/90 rounded-2xl p-6 shadow-md shadow-blue-950/5">
+                <h2 className="font-display text-lg font-bold text-slate-900">Frequently asked questions</h2>
+                <div className="mt-4 divide-y divide-slate-100">
+                    {FAQS.map((item, i) => {
+                        const open = openIdx === i;
+                        return (
+                            <div key={item.q} className="py-3 first:pt-0 last:pb-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setOpenIdx(open ? -1 : i)}
+                                    aria-expanded={open}
+                                    className={`w-full flex items-center justify-between gap-3 text-left text-sm font-semibold text-slate-800 hover:text-blue-700 transition-colors rounded-lg py-1 ${focusRing}`}
+                                >
+                                    <span>{item.q}</span>
+                                    <motion.span
+                                        animate={{ rotate: open ? 180 : 0 }}
+                                        transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                                        className="text-slate-400 shrink-0"
+                                    >
+                                        <ChevronDown className="w-4 h-4" />
+                                    </motion.span>
+                                </button>
+                                <AnimatePresence initial={false}>
+                                    {open && (
+                                        <motion.div
+                                            key="faq-body"
+                                            initial={{ height: 0, opacity: 0 }}
+                                            animate={{ height: 'auto', opacity: 1 }}
+                                            exit={{ height: 0, opacity: 0 }}
+                                            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                                            className="overflow-hidden"
+                                        >
+                                            <p className="pt-2 pb-1 text-xs text-slate-600 leading-relaxed">{item.a}</p>
+                                        </motion.div>
+                                    )}
+                                </AnimatePresence>
                             </div>
-                            <h3 className="mt-3 font-semibold text-slate-900 text-sm">{s.title}</h3>
-                            <p className="mt-1 text-xs text-slate-500 leading-relaxed">{s.text}</p>
-                        </div>
-                    );
-                })}
-            </div>
-        </section>
+                        );
+                    })}
+                </div>
+            </section>
+        </FadeInView>
     );
 }
 
@@ -520,7 +714,7 @@ function PhotoPicker({ photos, onPick, onRemove, error }) {
                         )}
                         {ph.status === 'uploading' && (
                             <div className="absolute inset-0 bg-white/70 flex items-center justify-center">
-                                <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
+                                <Loader2 className="w-5 h-5 animate-spin text-sky-600" />
                             </div>
                         )}
                         {ph.status === 'error' && (
@@ -543,7 +737,7 @@ function PhotoPicker({ photos, onPick, onRemove, error }) {
                     <button
                         type="button"
                         onClick={() => inputRef.current?.click()}
-                        className="aspect-square rounded-lg border-2 border-dashed border-slate-300 text-slate-500 hover:border-indigo-400 hover:text-indigo-600 hover:bg-indigo-50/40 transition flex flex-col items-center justify-center gap-1"
+                        className="aspect-square rounded-lg border-2 border-dashed border-slate-300 text-slate-500 hover:border-sky-400 hover:text-sky-600 hover:bg-sky-50/40 transition flex flex-col items-center justify-center gap-1"
                     >
                         <ImagePlus className="w-5 h-5" />
                         <span className="text-[10px] font-medium">Add photo</span>
@@ -924,40 +1118,166 @@ export default function CampusNestApp() {
     };
 
     const navBtn = (tab) =>
-        `px-3 py-2 rounded-lg text-sm font-medium transition ${focusRing} ${
-            activeTab === tab ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
+        `relative px-3 py-2 rounded-lg text-sm font-medium transition-colors ${focusRing} ${
+            activeTab === tab ? 'text-sky-700' : 'text-slate-600 hover:text-slate-900'
         }`;
 
     const showSkeleton = loading && properties.length === 0;
     const showLoadError = !loading && loadError && properties.length === 0;
 
+    const { scrollY, scrollYProgress } = useScroll();
+    const scaleX = useSpring(scrollYProgress, { stiffness: 200, damping: 28, restDelta: 0.001 });
+    const [scrolled, setScrolled] = useState(false);
+    useMotionValueEvent(scrollY, 'change', (latest) => {
+        setScrolled(latest > 50);
+    });
+
+    const searchPlaceholder = useTypewriterPlaceholder(
+        [
+            'Search hostels near campus...',
+            'Find 2-sharing PGs...',
+            'Budget rooms under ₹8,000...',
+            'Search "IIT Hyderabad" or "Girls PG"...'
+        ],
+        !filters.q
+    );
+
+    const heroX = useMotionValue(300);
+    const heroY = useMotionValue(150);
+    const heroGlow = useMotionTemplate`radial-gradient(420px circle at ${heroX}px ${heroY}px, rgba(56, 189, 248, 0.28), transparent 75%)`;
+
     return (
-        <div className="cn-root min-h-screen bg-slate-50 text-slate-800 flex flex-col">
+        <MotionConfig reducedMotion="user">
+        <div className="cn-root relative min-h-screen text-slate-800 flex flex-col overflow-x-hidden">
             <style>{GLOBAL_CSS}</style>
 
+            {/* ---------------- Ambient Background Motion ---------------- */}
+            <div
+                aria-hidden="true"
+                className="fixed inset-0 z-0 overflow-hidden pointer-events-none bg-gradient-to-br from-blue-100/90 via-indigo-50/90 to-cyan-100/85"
+            >
+                {/* Gently drifting architectural dot matrix */}
+                <motion.div
+                    animate={{ backgroundPosition: ['0px 0px', '56px 56px'] }}
+                    transition={{ duration: 18, repeat: Infinity, ease: 'linear' }}
+                    className="absolute inset-0 opacity-75"
+                    style={{
+                        backgroundImage: 'radial-gradient(rgba(37, 99, 235, 0.18) 1.25px, transparent 1.25px)',
+                        backgroundSize: '28px 28px'
+                    }}
+                />
+
+                {/* Sweeping aurora gradient blobs */}
+                <motion.div
+                    animate={{ x: [0, 90, -45, 0], y: [0, -55, 45, 0], scale: [1, 1.16, 0.92, 1] }}
+                    transition={{ duration: 13, repeat: Infinity, ease: 'easeInOut' }}
+                    className="absolute -top-28 -left-24 w-[32rem] h-[32rem] rounded-full bg-gradient-to-tr from-blue-400/45 to-cyan-300/45 blur-3xl"
+                />
+                <motion.div
+                    animate={{ x: [0, -95, 50, 0], y: [0, 60, -40, 0], scale: [1, 1.18, 0.9, 1] }}
+                    transition={{ duration: 16, repeat: Infinity, ease: 'easeInOut', delay: 1 }}
+                    className="absolute top-1/4 -right-28 w-[34rem] h-[34rem] rounded-full bg-gradient-to-bl from-indigo-400/40 to-sky-300/45 blur-3xl"
+                />
+                <motion.div
+                    animate={{ x: [0, 65, -65, 0], y: [0, -50, 45, 0], scale: [1, 1.14, 0.94, 1] }}
+                    transition={{ duration: 15, repeat: Infinity, ease: 'easeInOut', delay: 2.5 }}
+                    className="absolute -bottom-32 left-1/4 w-[30rem] h-[30rem] rounded-full bg-gradient-to-tr from-teal-300/40 to-blue-400/40 blur-3xl"
+                />
+
+                {/* Ambient floating bokeh particles */}
+                {[
+                    { left: '6%', top: '78%', size: 'w-3 h-3', color: 'bg-blue-400/45', dur: 11, delay: 0 },
+                    { left: '16%', top: '86%', size: 'w-4 h-4', color: 'bg-cyan-400/40', dur: 14, delay: 1.5 },
+                    { left: '28%', top: '82%', size: 'w-2.5 h-2.5', color: 'bg-indigo-400/45', dur: 12, delay: 3 },
+                    { left: '46%', top: '88%', size: 'w-3.5 h-3.5', color: 'bg-sky-400/45', dur: 15, delay: 0.8 },
+                    { left: '64%', top: '84%', size: 'w-3 h-3', color: 'bg-blue-500/35', dur: 13, delay: 2.2 },
+                    { left: '78%', top: '80%', size: 'w-4 h-4', color: 'bg-cyan-400/45', dur: 16, delay: 1 },
+                    { left: '89%', top: '87%', size: 'w-2.5 h-2.5', color: 'bg-indigo-400/40', dur: 11.5, delay: 3.5 },
+                    { left: '94%', top: '72%', size: 'w-3 h-3', color: 'bg-sky-500/35', dur: 14.5, delay: 2 }
+                ].map((p, i) => (
+                    <motion.span
+                        key={i}
+                        style={{ left: p.left, top: p.top }}
+                        animate={{
+                            y: [0, -320, -640],
+                            x: [0, i % 2 === 0 ? 22 : -22, 0],
+                            opacity: [0, 0.85, 0],
+                            scale: [0.7, 1.15, 0.8]
+                        }}
+                        transition={{
+                            duration: p.dur,
+                            repeat: Infinity,
+                            ease: 'easeInOut',
+                            delay: p.delay
+                        }}
+                        className={`absolute rounded-full ${p.size} ${p.color} shadow-sm`}
+                    />
+                ))}
+
+                {/* Floating geometric glass accents */}
+                <motion.div
+                    animate={{ y: [0, -28, 0], rotate: [0, 180, 360] }}
+                    transition={{ duration: 22, repeat: Infinity, ease: 'linear' }}
+                    className="absolute top-28 left-[5%] w-20 h-20 rounded-2xl border-2 border-blue-400/35 bg-white/20 backdrop-blur-[2px]"
+                />
+                <motion.div
+                    animate={{ y: [0, 32, 0], rotate: [360, 180, 0] }}
+                    transition={{ duration: 26, repeat: Infinity, ease: 'linear' }}
+                    className="absolute top-[52%] right-[4%] w-24 h-24 rounded-full border-2 border-indigo-400/35 bg-cyan-200/20"
+                />
+                <motion.div
+                    animate={{ y: [0, -22, 0], x: [0, 18, 0], rotate: [0, -90, 0] }}
+                    transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }}
+                    className="absolute bottom-24 left-[12%] w-14 h-14 rounded-xl border-2 border-cyan-500/35 bg-blue-200/20"
+                />
+            </div>
+
             {/* ---------------- Header ---------------- */}
-            <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
-                <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
-                    <button
-                        className={`flex items-center gap-2 shrink-0 rounded-lg ${focusRing}`}
+            <header
+                className={`sticky top-0 z-30 transition-all duration-300 ${
+                    scrolled
+                        ? 'bg-white/85 backdrop-blur-xl border-b border-blue-200/80 shadow-md shadow-blue-900/5'
+                        : 'bg-white/60 backdrop-blur-md border-b border-transparent'
+                }`}
+            >
+                <motion.div
+                    style={{ scaleX }}
+                    className="absolute top-0 left-0 right-0 h-[3px] origin-left bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-600 z-40"
+                />
+                <div
+                    className={`max-w-7xl mx-auto px-4 flex items-center justify-between gap-2 transition-[height] duration-300 ${
+                        scrolled ? 'h-14' : 'h-16'
+                    }`}
+                >
+                    <motion.button
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.97 }}
+                        className={`flex items-center gap-2.5 shrink-0 rounded-xl ${focusRing}`}
                         onClick={() => setActiveTab('explore')}
                         aria-label="CampusNest home"
                     >
-                        <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-200">
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-cyan-500 flex items-center justify-center text-white shadow-md shadow-blue-500/30">
                             <Building2 className="w-5 h-5" />
                         </div>
                         <div className="text-left">
-                            <span className="font-bold text-xl text-slate-900 tracking-tight">
-                                Campus<span className="text-indigo-600">Nest</span>
+                            <span className="font-display font-extrabold text-xl text-slate-900 tracking-tight">
+                                Campus<span className="text-sky-600">Nest</span>
                             </span>
-                            <span className="hidden sm:inline-block ml-2 text-xs font-semibold px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded-full">
+                            <span className="hidden sm:inline-block ml-2 text-[11px] font-semibold px-2 py-0.5 bg-sky-50 text-sky-700 border border-sky-100 rounded-full">
                                 India
                             </span>
                         </div>
-                    </button>
+                    </motion.button>
 
-                    <nav className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto">
+                    <nav className="flex items-center gap-1 overflow-x-auto py-1">
                         <button onClick={() => setActiveTab('explore')} className={navBtn('explore')}>
+                            {activeTab === 'explore' && (
+                                <motion.span
+                                    layoutId="cn-nav-pill"
+                                    transition={SPRING}
+                                    className="absolute inset-0 bg-sky-50 border border-sky-100/80 rounded-lg -z-10"
+                                />
+                            )}
                             <span className="hidden sm:inline">Explore PGs & Flats</span>
                             <span className="sm:hidden">Explore</span>
                         </button>
@@ -966,83 +1286,180 @@ export default function CampusNestApp() {
                                 setFilters({ ...DEFAULT_FILTERS, savedOnly: true });
                                 setActiveTab('explore');
                             }}
-                            className={`px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition flex items-center gap-1 ${focusRing}`}
+                            className={`px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100/80 transition flex items-center gap-1.5 ${focusRing}`}
                         >
-                            <Heart className="w-4 h-4 text-rose-500" />
+                            <Heart className={`w-4 h-4 ${savedCount > 0 ? 'fill-rose-500 text-rose-500' : 'text-rose-500'}`} />
                             <span className="hidden sm:inline">Saved</span>
                             {savedCount > 0 && (
-                                <span className="text-[10px] bg-rose-100 text-rose-700 rounded-full px-1.5 py-0.5 font-semibold">
+                                <motion.span
+                                    key={savedCount}
+                                    initial={{ scale: 0.7 }}
+                                    animate={{ scale: 1 }}
+                                    className="text-[10px] bg-rose-100 text-rose-700 rounded-full px-1.5 py-0.5 font-semibold tabular-nums"
+                                >
                                     {savedCount}
-                                </span>
+                                </motion.span>
                             )}
                         </button>
                         <button onClick={() => setActiveTab('services')} className={navBtn('services')}>
+                            {activeTab === 'services' && (
+                                <motion.span
+                                    layoutId="cn-nav-pill"
+                                    transition={SPRING}
+                                    className="absolute inset-0 bg-sky-50 border border-sky-100/80 rounded-lg -z-10"
+                                />
+                            )}
                             Services
                         </button>
-                        <button onClick={() => setActiveTab('verify')} className={`${navBtn('verify')} relative whitespace-nowrap`}>
+                        <button onClick={() => setActiveTab('verify')} className={`${navBtn('verify')} whitespace-nowrap`}>
+                            {activeTab === 'verify' && (
+                                <motion.span
+                                    layoutId="cn-nav-pill"
+                                    transition={SPRING}
+                                    className="absolute inset-0 bg-sky-50 border border-sky-100/80 rounded-lg -z-10"
+                                />
+                            )}
                             <span className="hidden sm:inline">Verification Hub</span>
                             <span className="sm:hidden">Verify</span>
                             {pendingCount > 0 && (
-                                <span className="ml-1.5 w-2 h-2 rounded-full bg-amber-500 inline-block animate-pulse"></span>
+                                <span className="ml-1.5 w-2 h-2 rounded-full bg-amber-500 inline-block animate-pulse" />
                             )}
                         </button>
-                        <button
+                        <motion.button
+                            whileHover={{ scale: 1.03 }}
+                            whileTap={{ scale: 0.96 }}
                             onClick={() => setActiveTab('list')}
-                            className={`ml-1 flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium shadow-sm transition whitespace-nowrap ${focusRing}`}
+                            className={`ml-1 flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white rounded-xl text-sm font-semibold shadow-md shadow-sky-500/20 transition whitespace-nowrap ${focusRing}`}
                         >
                             <PlusCircle className="w-4 h-4" />
                             <span className="hidden sm:inline">List a Room</span>
                             <span className="sm:hidden">List</span>
-                        </button>
+                        </motion.button>
                     </nav>
                 </div>
             </header>
 
-            <main className="flex-1 max-w-7xl mx-auto w-full px-4 py-6">
+            <main className="relative z-10 flex-1 max-w-7xl mx-auto w-full px-4 py-6">
                 {/* ---------------- Explore ---------------- */}
                 {activeTab === 'explore' && (
                     <div className="space-y-6">
-                        <div className="bg-gradient-to-r from-indigo-800 via-indigo-600 to-blue-600 rounded-2xl p-6 sm:p-10 text-white shadow-lg relative overflow-hidden">
+                        <motion.div
+                            initial={{ opacity: 0, y: 12 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                            onMouseMove={(e) => {
+                                const r = e.currentTarget.getBoundingClientRect();
+                                heroX.set(e.clientX - r.left);
+                                heroY.set(e.clientY - r.top);
+                            }}
+                            className="bg-gradient-to-br from-slate-900 via-blue-800 to-indigo-700 rounded-3xl p-6 sm:p-10 text-white shadow-2xl shadow-blue-900/25 relative overflow-hidden border border-white/20"
+                        >
+                            <motion.div
+                                aria-hidden="true"
+                                style={{ background: heroGlow }}
+                                className="absolute inset-0 pointer-events-none"
+                            />
                             <div
-                                className="absolute inset-0"
+                                className="absolute inset-0 opacity-45"
                                 style={{
-                                    backgroundImage: 'radial-gradient(rgba(255,255,255,0.12) 1px, transparent 1px)',
+                                    backgroundImage: 'radial-gradient(rgba(255,255,255,0.22) 1px, transparent 1px)',
                                     backgroundSize: '22px 22px'
                                 }}
                             />
-                            <div className="absolute -right-12 -top-12 w-64 h-64 rounded-full bg-white/10" />
-                            <div className="absolute right-28 -bottom-20 w-48 h-48 rounded-full bg-white/10" />
+                            <motion.div
+                                animate={{ scale: [1, 1.15, 1], opacity: [0.35, 0.55, 0.35] }}
+                                transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
+                                className="absolute -right-16 -top-16 w-80 h-80 rounded-full bg-cyan-400/30 blur-3xl pointer-events-none"
+                            />
+                            <motion.div
+                                animate={{ scale: [1, 1.18, 1], opacity: [0.28, 0.45, 0.28] }}
+                                transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut', delay: 1.5 }}
+                                className="absolute right-24 -bottom-24 w-64 h-64 rounded-full bg-indigo-400/35 blur-3xl pointer-events-none"
+                            />
+                            <motion.div
+                                animate={{ rotate: [0, 360] }}
+                                transition={{ duration: 30, repeat: Infinity, ease: 'linear' }}
+                                className="hidden sm:block absolute right-10 top-10 w-32 h-32 rounded-3xl border border-white/15 bg-white/5 pointer-events-none"
+                            />
                             <div className="max-w-2xl relative z-10">
-                                <span className="text-xs uppercase font-bold tracking-wider px-2.5 py-1 bg-white/20 backdrop-blur-md rounded-full text-indigo-100">
-                                    Zero Brokerage • Direct & Peer Sourced
-                                </span>
-                                <h1 className="text-3xl sm:text-5xl font-extrabold mt-4 leading-tight tracking-tight">
-                                    Find verified student housing near your campus
-                                </h1>
-                                <p className="text-indigo-100 mt-3 text-sm sm:text-base max-w-xl">
+                                <motion.div
+                                    animate={{ y: [0, -6, 0] }}
+                                    transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
+                                    className="inline-block"
+                                >
+                                    <span className="inline-flex items-center gap-1.5 text-[11px] uppercase font-bold tracking-wider px-3 py-1 bg-white/15 border border-white/25 backdrop-blur-md rounded-full text-sky-100 shadow-sm">
+                                        <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                                        Zero Brokerage • Direct & Peer Sourced
+                                    </span>
+                                </motion.div>
+                                <motion.h1
+                                    initial={{ opacity: 0, y: 20 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    transition={{ delay: 0, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                                    className="font-display text-3xl sm:text-5xl font-extrabold mt-4 leading-[1.12] tracking-tight drop-shadow-sm"
+                                >
+                                    Find verified student housing{' '}
+                                    <span className="bg-gradient-to-r from-white via-sky-100 to-cyan-100 bg-clip-text text-transparent">
+                                        near your campus
+                                    </span>
+                                </motion.h1>
+                                <motion.p
+                                    initial={{ opacity: 0, y: 20 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    transition={{ delay: 0.15, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                                    className="text-sky-50 mt-3 text-sm sm:text-base max-w-xl leading-relaxed"
+                                >
                                     Rooms submitted directly by landlords, seniors, and peers with transparent pricing and
                                     ₹1,000 refundable token reservations.
-                                </p>
+                                </motion.p>
 
-                                <div className="mt-6 flex items-center bg-white rounded-xl shadow-xl overflow-hidden focus-within:ring-4 focus-within:ring-white/30">
-                                    <Search className="w-4 h-4 text-slate-400 ml-4 shrink-0" />
+                                <motion.div
+                                    initial={{ opacity: 0, y: 20 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    transition={{ delay: 0.3, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                                    className="mt-6 flex items-center bg-white/95 backdrop-blur rounded-2xl shadow-xl shadow-blue-900/15 overflow-hidden focus-within:ring-4 focus-within:ring-white/40 transition-shadow"
+                                >
+                                    <Search className="w-4 h-4 text-sky-500 ml-4 shrink-0" />
                                     <input
                                         type="text"
                                         value={filters.q}
                                         onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value }))}
-                                        placeholder="Search by name, campus, amenity… e.g. “Wi-Fi”, “Girls”"
+                                        placeholder={searchPlaceholder}
                                         aria-label="Search listings"
-                                        className="flex-1 px-3 py-3.5 text-sm text-slate-800 outline-none"
+                                        className="flex-1 px-3 py-3.5 text-sm text-slate-800 bg-transparent outline-none placeholder:text-slate-400"
                                     />
                                     {filters.q && (
                                         <button
                                             onClick={() => setFilters((f) => ({ ...f, q: '' }))}
                                             aria-label="Clear search"
-                                            className="px-3 text-slate-400 hover:text-slate-600"
+                                            className="px-3 text-slate-400 hover:text-slate-600 transition"
                                         >
                                             <X className="w-4 h-4" />
                                         </button>
                                     )}
+                                </motion.div>
+
+                                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[11px] text-sky-200/80 mr-1">Quick hubs:</span>
+                                    {HUBS.map((hub) => {
+                                        const active = filters.hub === hub;
+                                        return (
+                                            <motion.button
+                                                key={hub}
+                                                whileTap={{ scale: 0.95 }}
+                                                onClick={() =>
+                                                    setFilters((f) => ({ ...f, hub: active ? 'ALL' : hub }))
+                                                }
+                                                className={`text-[11px] px-2.5 py-1 rounded-full border transition ${
+                                                    active
+                                                        ? 'bg-white text-sky-900 border-white font-semibold shadow-sm'
+                                                        : 'bg-white/10 text-sky-100 border-white/15 hover:bg-white/20'
+                                                }`}
+                                            >
+                                                {hub.split(' (')[0]}
+                                            </motion.button>
+                                        );
+                                    })}
                                 </div>
 
                                 {stats.total > 0 && (
@@ -1050,17 +1467,48 @@ export default function CampusNestApp() {
                                         {[
                                             { label: 'Listings', value: stats.total },
                                             { label: 'Verified', value: stats.verified },
-                                            { label: 'Avg rent', value: formatINR(stats.avgRent) }
-                                        ].map((s) => (
-                                            <div key={s.label} className="rounded-xl bg-white/15 backdrop-blur px-3 py-2.5">
-                                                <div className="text-lg sm:text-xl font-extrabold leading-none">{s.value}</div>
-                                                <div className="text-[11px] text-indigo-100 mt-1">{s.label}</div>
-                                            </div>
+                                            { label: 'Avg rent', value: stats.avgRent, format: formatINR }
+                                        ].map((s, idx) => (
+                                            <motion.div
+                                                key={s.label}
+                                                initial={{ opacity: 0, y: 10 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                whileHover={{ y: -2, backgroundColor: 'rgba(255,255,255,0.16)' }}
+                                                transition={{ delay: 0.28 + idx * 0.06, duration: 0.35 }}
+                                                className="rounded-2xl bg-white/10 border border-white/15 backdrop-blur-md px-3.5 py-3 transition-colors"
+                                            >
+                                                <div className="font-display text-lg sm:text-xl font-extrabold leading-none tabular-nums">
+                                                    <AnimatedCounter value={s.value} format={s.format} />
+                                                </div>
+                                                <div className="text-[11px] text-sky-200 mt-1.5">{s.label}</div>
+                                            </motion.div>
                                         ))}
                                     </div>
                                 )}
                             </div>
-                        </div>
+
+                            <div className="hidden lg:flex flex-col gap-3 items-end justify-center absolute right-10 bottom-10 z-10 pointer-events-none">
+                                {[
+                                    { text: 'Verified Listings ✓', delay: 0, dur: 3.4 },
+                                    { text: 'Near Campus', delay: 0.7, dur: 3.8 },
+                                    { text: 'Student Rated ★', delay: 1.3, dur: 3.2 }
+                                ].map((badge) => (
+                                    <motion.div
+                                        key={badge.text}
+                                        animate={{ y: [0, -6, 0] }}
+                                        transition={{
+                                            duration: badge.dur,
+                                            repeat: Infinity,
+                                            ease: 'easeInOut',
+                                            delay: badge.delay
+                                        }}
+                                        className="px-4 py-2 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 text-xs font-semibold text-white shadow-lg"
+                                    >
+                                        {badge.text}
+                                    </motion.div>
+                                ))}
+                            </div>
+                        </motion.div>
 
                         <div className="grid lg:grid-cols-[280px_1fr] gap-6 items-start">
                             <aside className="lg:sticky lg:top-20">
@@ -1068,10 +1516,10 @@ export default function CampusNestApp() {
                                     onClick={() => setShowFilters((s) => !s)}
                                     className={`lg:hidden w-full mb-3 flex items-center justify-center gap-2 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-semibold shadow-sm ${focusRing}`}
                                 >
-                                    <SlidersHorizontal className="w-4 h-4 text-indigo-600" />
+                                    <SlidersHorizontal className="w-4 h-4 text-sky-600" />
                                     {showFilters ? 'Hide filters' : 'Show filters'}
                                     {activeFilterCount > 0 && (
-                                        <span className="bg-indigo-600 text-white rounded-full px-1.5 py-0.5 text-[10px]">
+                                        <span className="bg-sky-600 text-white rounded-full px-1.5 py-0.5 text-[10px]">
                                             {activeFilterCount}
                                         </span>
                                     )}
@@ -1087,10 +1535,39 @@ export default function CampusNestApp() {
                             </aside>
 
                             <section className="space-y-4 min-w-0">
+                                {/* Animated category filter tabs */}
+                                <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-white/80 backdrop-blur-md border border-blue-100/90 rounded-xl shadow-sm">
+                                    {[
+                                        { value: 'ALL', label: 'All Stays' },
+                                        ...TYPES.map((t) => ({ value: t, label: t }))
+                                    ].map((cat) => {
+                                        const active = filters.type === cat.value;
+                                        return (
+                                            <button
+                                                key={cat.value}
+                                                type="button"
+                                                onClick={() => setFilters((f) => ({ ...f, type: cat.value }))}
+                                                className={`relative px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${focusRing} ${
+                                                    active ? 'text-white' : 'text-slate-600 hover:text-blue-700'
+                                                }`}
+                                            >
+                                                {active && (
+                                                    <motion.span
+                                                        layoutId="cn-category-pill"
+                                                        transition={SPRING}
+                                                        className="absolute inset-0 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-lg shadow-sm -z-10"
+                                                    />
+                                                )}
+                                                {cat.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                     <p className="text-sm text-slate-600 flex items-center gap-2">
                                         {loading && properties.length > 0 ? (
-                                            <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                                            <Loader2 className="w-4 h-4 animate-spin text-sky-600" />
                                         ) : null}
                                         <span>
                                             <span className="font-bold text-slate-900">{filteredProperties.length}</span>{' '}
@@ -1103,7 +1580,7 @@ export default function CampusNestApp() {
                                             onClick={loadProperties}
                                             aria-label="Refresh listings"
                                             title="Refresh listings"
-                                            className={`p-1 rounded text-slate-400 hover:text-indigo-600 ${focusRing}`}
+                                            className={`p-1 rounded text-slate-400 hover:text-sky-600 ${focusRing}`}
                                         >
                                             <RefreshCw className="w-3.5 h-3.5" />
                                         </button>
@@ -1113,7 +1590,7 @@ export default function CampusNestApp() {
                                         <select
                                             value={filters.sort}
                                             onChange={(e) => setFilters((f) => ({ ...f, sort: e.target.value }))}
-                                            className="px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-xs outline-none focus:ring-2 focus:ring-indigo-500/40"
+                                            className="px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-xs outline-none focus:ring-2 focus:ring-sky-500/40"
                                         >
                                             {SORTS.map((s) => (
                                                 <option key={s.value} value={s.value}>
@@ -1138,7 +1615,7 @@ export default function CampusNestApp() {
                                 {showSkeleton && (
                                     <>
                                         {slowLoad && (
-                                            <div className="flex items-start gap-3 bg-indigo-50 border border-indigo-100 text-indigo-800 text-xs rounded-xl p-3">
+                                            <div className="flex items-start gap-3 bg-sky-50 border border-sky-100 text-sky-800 text-xs rounded-xl p-3">
                                                 <Loader2 className="w-4 h-4 animate-spin shrink-0 mt-0.5" />
                                                 <p>
                                                     Waking up the server. Free hosting can take up to a minute on the first
@@ -1161,7 +1638,7 @@ export default function CampusNestApp() {
                                         <p className="text-xs text-slate-500 mt-1">{loadError}</p>
                                         <button
                                             onClick={loadProperties}
-                                            className={`mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold hover:bg-indigo-700 transition ${focusRing}`}
+                                            className={`mt-4 px-4 py-2 bg-sky-600 text-white rounded-lg text-xs font-semibold hover:bg-sky-700 transition ${focusRing}`}
                                         >
                                             Try again
                                         </button>
@@ -1169,18 +1646,20 @@ export default function CampusNestApp() {
                                 )}
 
                                 {!showSkeleton && !showLoadError && filteredProperties.length > 0 && (
-                                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                                        {filteredProperties.map((property, index) => (
-                                            <PropertyCard
-                                                key={property.id}
-                                                index={index}
-                                                property={property}
-                                                saved={savedIds.includes(property.id)}
-                                                onToggleSave={toggleSave}
-                                                onOpen={openProperty}
-                                            />
-                                        ))}
-                                    </div>
+                                    <motion.div layout className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                                        <AnimatePresence mode="popLayout">
+                                            {filteredProperties.map((property, index) => (
+                                                <PropertyCard
+                                                    key={property.id}
+                                                    index={index}
+                                                    property={property}
+                                                    saved={savedIds.includes(property.id)}
+                                                    onToggleSave={toggleSave}
+                                                    onOpen={openProperty}
+                                                />
+                                            ))}
+                                        </AnimatePresence>
+                                    </motion.div>
                                 )}
 
                                 {!showSkeleton && !showLoadError && filteredProperties.length === 0 && (
@@ -1198,7 +1677,7 @@ export default function CampusNestApp() {
                                             onClick={() =>
                                                 properties.length === 0 ? setActiveTab('list') : setFilters(DEFAULT_FILTERS)
                                             }
-                                            className={`mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold hover:bg-indigo-700 transition ${focusRing}`}
+                                            className={`mt-4 px-4 py-2 bg-sky-600 text-white rounded-lg text-xs font-semibold hover:bg-sky-700 transition ${focusRing}`}
                                         >
                                             {properties.length === 0 ? 'List a room' : 'Reset everything'}
                                         </button>
@@ -1207,7 +1686,38 @@ export default function CampusNestApp() {
                             </section>
                         </div>
 
+                        {/* Campus & trust infinite marquee (pauses on hover) */}
+                        <div className="cn-marquee-wrap overflow-hidden rounded-2xl bg-white/80 backdrop-blur-md border border-blue-100/90 py-3 shadow-sm">
+                            <div className="cn-marquee-track gap-3 px-3">
+                                {[
+                                    'IIT Hyderabad (Kandi)',
+                                    'DU North Campus (Delhi)',
+                                    'Christ University (Bangalore)',
+                                    'IIT Bombay (Powai)',
+                                    'Zero Brokerage',
+                                    '48h Refundable Hold',
+                                    'Peer-Scouted Rooms',
+                                    'IIT Hyderabad (Kandi)',
+                                    'DU North Campus (Delhi)',
+                                    'Christ University (Bangalore)',
+                                    'IIT Bombay (Powai)',
+                                    'Zero Brokerage',
+                                    '48h Refundable Hold',
+                                    'Peer-Scouted Rooms'
+                                ].map((item, idx) => (
+                                    <span
+                                        key={`${item}-${idx}`}
+                                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-50/90 border border-blue-100 text-xs font-semibold text-blue-800 whitespace-nowrap"
+                                    >
+                                        <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                                        {item}
+                                    </span>
+                                ))}
+                            </div>
+                        </div>
+
                         <HowItWorks />
+                        <FaqSection />
                     </div>
                 )}
 
@@ -1222,23 +1732,28 @@ export default function CampusNestApp() {
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            {CAMPUS_SERVICES.map((srv) => {
+                            {CAMPUS_SERVICES.map((srv, idx) => {
                                 const IconComponent = srv.icon;
                                 return (
-                                    <div
+                                    <motion.div
                                         key={srv.id}
-                                        className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between hover:shadow-md transition"
+                                        initial={{ opacity: 0, y: 18 }}
+                                        whileInView={{ opacity: 1, y: 0 }}
+                                        viewport={{ once: true, amount: 0.2 }}
+                                        transition={{ duration: 0.45, delay: idx * 0.1, ease: [0.22, 1, 0.36, 1] }}
+                                        whileHover={{ y: -4 }}
+                                        className="bg-white/90 backdrop-blur-md p-6 rounded-2xl border border-blue-100/90 shadow-md shadow-blue-950/5 flex flex-col justify-between hover:shadow-lg transition-shadow"
                                     >
                                         <div>
                                             <div className="flex items-start justify-between">
-                                                <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4">
+                                                <div className="w-12 h-12 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center mb-4">
                                                     <IconComponent className="w-6 h-6" />
                                                 </div>
                                                 <span className="text-[10px] font-semibold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full">
                                                     {srv.tag}
                                                 </span>
                                             </div>
-                                            <span className="text-[11px] font-semibold text-indigo-600 uppercase tracking-wider">
+                                            <span className="text-[11px] font-semibold text-sky-600 uppercase tracking-wider">
                                                 {srv.category}
                                             </span>
                                             <h3 className="font-bold text-base text-slate-900 mt-1">{srv.name}</h3>
@@ -1249,12 +1764,12 @@ export default function CampusNestApp() {
                                             <span className="font-bold text-sm text-slate-900">{srv.price}</span>
                                             <button
                                                 onClick={() => setToast(`Thanks! We will notify you when ${srv.name} opens sign-ups.`)}
-                                                className={`px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-medium hover:bg-indigo-700 transition ${focusRing}`}
+                                                className={`px-3 py-1.5 bg-sky-600 text-white rounded-lg text-xs font-medium hover:bg-sky-700 transition ${focusRing}`}
                                             >
                                                 Notify me
                                             </button>
                                         </div>
-                                    </div>
+                                    </motion.div>
                                 );
                             })}
                         </div>
@@ -1279,7 +1794,7 @@ export default function CampusNestApp() {
                                     value: properties.filter((p) => p.status === 'VERIFIED').length,
                                     cls: 'text-emerald-700 bg-emerald-50'
                                 },
-                                { label: 'Total', value: properties.length, cls: 'text-indigo-700 bg-indigo-50' }
+                                { label: 'Total', value: properties.length, cls: 'text-sky-700 bg-sky-50' }
                             ].map((s) => (
                                 <div key={s.label} className={`rounded-xl p-3 ${s.cls}`}>
                                     <div className="text-2xl font-extrabold">{s.value}</div>
@@ -1410,15 +1925,15 @@ export default function CampusNestApp() {
                             <button
                                 type="button"
                                 onClick={() => setListType('PEER')}
-                                className={`p-3 rounded-xl border text-left transition ${listType === 'PEER' ? 'border-indigo-600 bg-indigo-50/50' : 'border-slate-200 hover:bg-slate-50'}`}
+                                className={`p-3 rounded-xl border text-left transition ${listType === 'PEER' ? 'border-sky-600 bg-sky-50/50' : 'border-slate-200 hover:bg-slate-50'}`}
                             >
-                                <div className="font-semibold text-xs text-indigo-900">Peer / Senior Scout</div>
+                                <div className="font-semibold text-xs text-sky-900">Peer / Senior Scout</div>
                                 <div className="text-[11px] text-slate-500 mt-0.5">List a flat/PG and earn ₹500 bounty</div>
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setListType('LANDLORD')}
-                                className={`p-3 rounded-xl border text-left transition ${listType === 'LANDLORD' ? 'border-indigo-600 bg-indigo-50/50' : 'border-slate-200 hover:bg-slate-50'}`}
+                                className={`p-3 rounded-xl border text-left transition ${listType === 'LANDLORD' ? 'border-sky-600 bg-sky-50/50' : 'border-slate-200 hover:bg-slate-50'}`}
                             >
                                 <div className="font-semibold text-xs text-slate-900">Direct Landlord</div>
                                 <div className="text-[11px] text-slate-500 mt-0.5">Post direct listing at ₹0 brokerage</div>
@@ -1551,7 +2066,7 @@ export default function CampusNestApp() {
                                                 }
                                                 className={`px-2.5 py-1 rounded-full border text-[11px] font-medium transition ${
                                                     on
-                                                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                                                        ? 'bg-sky-600 border-sky-600 text-white'
                                                         : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
                                                 }`}
                                             >
@@ -1642,7 +2157,7 @@ export default function CampusNestApp() {
                             <button
                                 type="submit"
                                 disabled={submitting}
-                                className={`w-full mt-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg text-xs transition disabled:opacity-60 flex items-center justify-center gap-2 ${focusRing}`}
+                                className={`w-full mt-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-lg text-xs transition disabled:opacity-60 flex items-center justify-center gap-2 ${focusRing}`}
                             >
                                 {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                                 {listType === 'LANDLORD' ? 'Submit Direct Listing' : 'Submit Listing & Register for ₹500 Bounty'}
@@ -1652,7 +2167,7 @@ export default function CampusNestApp() {
                 )}
             </main>
 
-            <footer className="border-t border-slate-200 bg-white">
+            <footer className="relative z-10 border-t border-blue-100 bg-white/85 backdrop-blur">
                 <div className="max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
                     <span>© 2026 CampusNest • Zero-brokerage student housing</span>
                     <span>Reservations are recorded but no real payment is charged yet.</span>
@@ -1660,252 +2175,309 @@ export default function CampusNestApp() {
             </footer>
 
             {/* ---------------- Detail modal ---------------- */}
-            {selectedProperty && (
-                <div
-                    className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
-                    onClick={() => setSelectedProperty(null)}
-                >
-                    <div
-                        className="cn-pop bg-white rounded-2xl max-w-lg w-full p-6 relative max-h-[90vh] overflow-y-auto"
-                        onClick={(e) => e.stopPropagation()}
-                        role="dialog"
-                        aria-modal="true"
-                        aria-label={selectedProperty.title}
+            <AnimatePresence>
+                {selectedProperty && (
+                    <motion.div
+                        key="detail-backdrop"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.2 }}
+                        className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+                        onClick={() => setSelectedProperty(null)}
                     >
-                        <button
-                            onClick={() => setSelectedProperty(null)}
-                            aria-label="Close"
-                            className="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-white/90 shadow flex items-center justify-center text-slate-500 hover:text-slate-800"
+                        <motion.div
+                            key="detail-dialog"
+                            initial={{ opacity: 0, scale: 0.94, y: 16 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                            transition={SPRING}
+                            className="bg-white rounded-3xl max-w-lg w-full p-6 relative max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200/80"
+                            onClick={(e) => e.stopPropagation()}
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label={selectedProperty.title}
                         >
-                            <X className="w-4 h-4" />
-                        </button>
-
-                        <div className="relative mb-4">
-                            <img
-                                src={optimizedImage(selectedProperty.images[galleryIdx] || selectedProperty.images[0], 1200)}
-                                alt={selectedProperty.title}
-                                className="w-full h-52 object-cover rounded-xl"
-                            />
-                            {selectedProperty.images.length > 1 && (
-                                <>
-                                    <button
-                                        onClick={() =>
-                                            setGalleryIdx(
-                                                (galleryIdx - 1 + selectedProperty.images.length) %
-                                                selectedProperty.images.length
-                                            )
-                                        }
-                                        aria-label="Previous photo"
-                                        className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 shadow flex items-center justify-center"
-                                    >
-                                        <ChevronLeft className="w-4 h-4" />
-                                    </button>
-                                    <button
-                                        onClick={() => setGalleryIdx((galleryIdx + 1) % selectedProperty.images.length)}
-                                        aria-label="Next photo"
-                                        className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 shadow flex items-center justify-center"
-                                    >
-                                        <ChevronRight className="w-4 h-4" />
-                                    </button>
-                                    <span className="absolute bottom-2 right-2 bg-black/60 text-white text-[10px] px-2 py-0.5 rounded">
-                                        {galleryIdx + 1}/{selectedProperty.images.length}
-                                    </span>
-                                </>
-                            )}
-                        </div>
-
-                        <div className="flex items-start justify-between gap-3">
-                            <div>
-                                <h3 className="text-lg font-bold text-slate-900">{selectedProperty.title}</h3>
-                                <p className="text-xs text-slate-500 mt-0.5">
-                                    {selectedProperty.hub} • {selectedProperty.distance}
-                                </p>
-                            </div>
-                            <button
-                                onClick={() => toggleSave(selectedProperty.id)}
-                                aria-label="Save room"
-                                className="shrink-0 w-9 h-9 rounded-full border border-slate-200 flex items-center justify-center hover:bg-slate-50"
+                            <motion.button
+                                whileHover={{ scale: 1.08 }}
+                                whileTap={{ scale: 0.92 }}
+                                onClick={() => setSelectedProperty(null)}
+                                aria-label="Close"
+                                className="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-white/95 shadow-md flex items-center justify-center text-slate-500 hover:text-slate-800"
                             >
-                                <Heart
-                                    className={`w-4 h-4 ${savedIds.includes(selectedProperty.id) ? 'fill-rose-500 text-rose-500' : 'text-slate-500'}`}
-                                />
-                            </button>
-                        </div>
+                                <X className="w-4 h-4" />
+                            </motion.button>
 
-                        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
-                            <StatusBadge status={selectedProperty.status} />
-                            <span className="bg-slate-100 text-slate-600 px-2 py-1 rounded-md font-medium">
-                                {selectedProperty.type}
-                            </span>
-                            <span className="bg-slate-100 text-slate-600 px-2 py-1 rounded-md font-medium">
-                                {selectedProperty.sharing}
-                            </span>
-                            {selectedProperty.verifiedAt && (
-                                <span className="text-slate-400">Verified {selectedProperty.verifiedAt}</span>
-                            )}
-                        </div>
-
-                        <div className="mt-4 p-3 bg-slate-50 rounded-xl grid grid-cols-3 gap-2">
-                            <div>
-                                <span className="text-xs text-slate-500">Rent</span>
-                                <p className="text-base font-bold text-slate-900">{formatINR(selectedProperty.rent)}/mo</p>
-                            </div>
-                            <div>
-                                <span className="text-xs text-slate-500">Deposit</span>
-                                <p className="text-base font-bold text-slate-900">{formatINR(selectedProperty.deposit)}</p>
-                            </div>
-                            <div>
-                                <span className="text-xs text-slate-500">For</span>
-                                <p className="text-base font-bold text-slate-900">
-                                    {selectedProperty.gender === 'Any' ? 'Co-ed' : selectedProperty.gender}
-                                </p>
-                            </div>
-                        </div>
-
-                        <p className="mt-3 text-xs text-slate-500 flex items-center gap-1.5 flex-wrap">
-                            <BedDouble className="w-3.5 h-3.5" />
-                            {selectedProperty.availableBeds > 0
-                                ? `${selectedProperty.availableBeds} bed(s) available`
-                                : 'No beds available right now'}
-                            <span className="mx-1">•</span>
-                            Listed by {selectedProperty.submitterName}
-                        </p>
-
-                        {selectedProperty.amenities.length > 0 && (
-                            <div className="mt-4">
-                                <h4 className="text-xs font-semibold text-slate-700 mb-1.5">Amenities Included</h4>
-                                <div className="flex flex-wrap gap-1.5">
-                                    {selectedProperty.amenities.map((item) => (
-                                        <span key={item} className="text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-md">
-                                            {item}
+                            <div className="relative mb-4 overflow-hidden rounded-2xl bg-slate-100">
+                                <AnimatePresence mode="wait">
+                                    <motion.img
+                                        key={galleryIdx}
+                                        src={optimizedImage(selectedProperty.images[galleryIdx] || selectedProperty.images[0], 1200)}
+                                        alt={selectedProperty.title}
+                                        initial={{ opacity: 0.4, scale: 1.02 }}
+                                        animate={{ opacity: 1, scale: 1 }}
+                                        exit={{ opacity: 0.4 }}
+                                        transition={{ duration: 0.2 }}
+                                        className="w-full h-56 object-cover"
+                                    />
+                                </AnimatePresence>
+                                {selectedProperty.images.length > 1 && (
+                                    <>
+                                        <motion.button
+                                            whileTap={{ scale: 0.9 }}
+                                            onClick={() =>
+                                                setGalleryIdx(
+                                                    (galleryIdx - 1 + selectedProperty.images.length) %
+                                                    selectedProperty.images.length
+                                                )
+                                            }
+                                            aria-label="Previous photo"
+                                            className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/95 shadow-md flex items-center justify-center hover:bg-white"
+                                        >
+                                            <ChevronLeft className="w-4 h-4" />
+                                        </motion.button>
+                                        <motion.button
+                                            whileTap={{ scale: 0.9 }}
+                                            onClick={() => setGalleryIdx((galleryIdx + 1) % selectedProperty.images.length)}
+                                            aria-label="Next photo"
+                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/95 shadow-md flex items-center justify-center hover:bg-white"
+                                        >
+                                            <ChevronRight className="w-4 h-4" />
+                                        </motion.button>
+                                        <span className="absolute bottom-2.5 right-2.5 bg-slate-950/70 backdrop-blur-sm text-white text-[10px] font-semibold px-2 py-0.5 rounded-md tabular-nums">
+                                            {galleryIdx + 1}/{selectedProperty.images.length}
                                         </span>
-                                    ))}
-                                </div>
+                                    </>
+                                )}
                             </div>
-                        )}
 
-                        {selectedProperty.rules?.length > 0 && (
-                            <div className="mt-4">
-                                <h4 className="text-xs font-semibold text-slate-700 mb-1.5">House Rules</h4>
-                                <ul className="text-xs text-slate-600 space-y-1 list-disc list-inside">
-                                    {selectedProperty.rules.map((r) => (
-                                        <li key={r}>{r}</li>
-                                    ))}
-                                </ul>
-                            </div>
-                        )}
-
-                        <div className="mt-6 flex gap-3">
-                            <a
-                                href={`tel:${selectedProperty.phone.replace(/\s/g, '')}`}
-                                className="flex-1 py-2 border border-slate-300 text-slate-700 rounded-lg text-xs font-semibold text-center hover:bg-slate-50 transition flex items-center justify-center gap-1.5"
-                            >
-                                <Phone className="w-3.5 h-3.5" /> Call Owner
-                            </a>
-                            <button
-                                disabled={selectedProperty.availableBeds < 1}
-                                onClick={() => startBooking(selectedProperty)}
-                                className="flex-1 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold hover:bg-indigo-700 transition disabled:bg-slate-300 disabled:cursor-not-allowed"
-                            >
-                                Reserve Bed (₹1,000)
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* ---------------- Booking modal ---------------- */}
-            {bookingProperty && (
-                <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-                    <div className="cn-pop bg-white rounded-2xl max-w-sm w-full p-6 text-center" role="dialog" aria-modal="true">
-                        {bookingResult ? (
-                            <div className="space-y-3">
-                                <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
-                                <h3 className="text-base font-bold text-slate-900">Bed reserved!</h3>
-                                <p className="text-xs text-slate-500">
-                                    A bed at <span className="font-semibold">{bookingProperty.title}</span> is held for you until{' '}
-                                    <span className="font-semibold">
-                                        {new Date(bookingResult.expiresAt).toLocaleString('en-IN', {
-                                            dateStyle: 'medium',
-                                            timeStyle: 'short'
-                                        })}
-                                    </span>
-                                    . Call the owner to arrange your visit.
-                                </p>
-                                <p className="text-[11px] text-slate-400">
-                                    Token reference #{bookingResult.tokenId}. No real payment has been taken yet.
-                                </p>
-                                <button
-                                    onClick={closeBooking}
-                                    className="w-full mt-2 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold"
-                                >
-                                    Close
-                                </button>
-                            </div>
-                        ) : (
-                            <div className="space-y-4 text-left">
-                                <div className="text-center">
-                                    <div className="w-10 h-10 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
-                                        <IndianRupee className="w-5 h-5" />
-                                    </div>
-                                    <h3 className="text-base font-bold text-slate-900 mt-3">Hold a bed for 48 hours</h3>
-                                    <p className="text-xs text-slate-600 mt-1 font-medium">{bookingProperty.title}</p>
-                                    <p className="text-xs text-slate-500 mt-1">
-                                        ₹1,000 refundable token. The bed is released automatically if the hold expires.
+                            <div className="flex items-start justify-between gap-3">
+                                <div>
+                                    <h3 className="font-display text-lg font-bold text-slate-900">{selectedProperty.title}</h3>
+                                    <p className="text-xs text-slate-500 mt-0.5">
+                                        {selectedProperty.hub} • {selectedProperty.distance}
                                     </p>
                                 </div>
-
-                                <div className="space-y-3 text-xs">
-                                    <Field label="Your name" error={bookingErrors.name}>
-                                        <input
-                                            type="text"
-                                            value={bookingForm.name}
-                                            onChange={(e) => setBookingForm((f) => ({ ...f, name: e.target.value }))}
-                                            className={inputCls}
-                                        />
-                                    </Field>
-                                    <Field label="Mobile number" error={bookingErrors.phone}>
-                                        <input
-                                            type="text"
-                                            placeholder="+91 98765 43210"
-                                            value={bookingForm.phone}
-                                            onChange={(e) => setBookingForm((f) => ({ ...f, phone: e.target.value }))}
-                                            className={inputCls}
-                                        />
-                                    </Field>
-                                    {bookingErrors.form && (
-                                        <p className="text-[11px] text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
-                                            {bookingErrors.form}
-                                        </p>
-                                    )}
-                                </div>
-
-                                <div className="flex gap-2">
-                                    <button
-                                        onClick={closeBooking}
-                                        className="flex-1 py-2 border border-slate-300 rounded-lg text-xs font-semibold"
-                                    >
-                                        Cancel
-                                    </button>
-                                    <button
-                                        onClick={confirmBooking}
-                                        disabled={bookingBusy}
-                                        className="flex-1 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold disabled:opacity-60 flex items-center justify-center gap-1.5"
-                                    >
-                                        {bookingBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                        Reserve bed
-                                    </button>
-                                </div>
-                                <p className="text-[10px] text-slate-400 text-center">
-                                    Demo mode: the reservation is saved but no money is charged.
-                                </p>
+                                <motion.button
+                                    whileTap={{ scale: 0.85 }}
+                                    onClick={() => toggleSave(selectedProperty.id)}
+                                    aria-label="Save room"
+                                    className="shrink-0 w-9 h-9 rounded-full border border-slate-200 flex items-center justify-center hover:bg-slate-50"
+                                >
+                                    <Heart
+                                        className={`w-4 h-4 ${savedIds.includes(selectedProperty.id) ? 'fill-rose-500 text-rose-500' : 'text-slate-500'}`}
+                                    />
+                                </motion.button>
                             </div>
-                        )}
-                    </div>
-                </div>
-            )}
+
+                            <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
+                                <StatusBadge status={selectedProperty.status} />
+                                <span className="bg-slate-100 text-slate-600 px-2 py-1 rounded-md font-medium">
+                                    {selectedProperty.type}
+                                </span>
+                                <span className="bg-slate-100 text-slate-600 px-2 py-1 rounded-md font-medium">
+                                    {selectedProperty.sharing}
+                                </span>
+                                {selectedProperty.verifiedAt && (
+                                    <span className="text-slate-400">Verified {selectedProperty.verifiedAt}</span>
+                                )}
+                            </div>
+
+                            <div className="mt-4 p-3.5 bg-slate-50 border border-slate-200/70 rounded-2xl grid grid-cols-3 gap-2">
+                                <div>
+                                    <span className="text-xs text-slate-500">Rent</span>
+                                    <p className="font-display text-base font-bold text-slate-900 tabular-nums">{formatINR(selectedProperty.rent)}/mo</p>
+                                </div>
+                                <div>
+                                    <span className="text-xs text-slate-500">Deposit</span>
+                                    <p className="font-display text-base font-bold text-slate-900 tabular-nums">{formatINR(selectedProperty.deposit)}</p>
+                                </div>
+                                <div>
+                                    <span className="text-xs text-slate-500">For</span>
+                                    <p className="font-display text-base font-bold text-slate-900">
+                                        {selectedProperty.gender === 'Any' ? 'Co-ed' : selectedProperty.gender}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <p className="mt-3 text-xs text-slate-500 flex items-center gap-1.5 flex-wrap">
+                                <BedDouble className="w-3.5 h-3.5 text-sky-500" />
+                                {selectedProperty.availableBeds > 0
+                                    ? `${selectedProperty.availableBeds} bed(s) available`
+                                    : 'No beds available right now'}
+                                <span className="mx-1">•</span>
+                                Listed by {selectedProperty.submitterName}
+                            </p>
+
+                            {selectedProperty.amenities.length > 0 && (
+                                <div className="mt-4">
+                                    <h4 className="text-xs font-semibold text-slate-700 mb-1.5">Amenities Included</h4>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {selectedProperty.amenities.map((item) => (
+                                            <span key={item} className="text-xs bg-sky-50 text-sky-700 border border-sky-100 px-2.5 py-0.5 rounded-md font-medium">
+                                                {item}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {selectedProperty.rules?.length > 0 && (
+                                <div className="mt-4">
+                                    <h4 className="text-xs font-semibold text-slate-700 mb-1.5">House Rules</h4>
+                                    <ul className="text-xs text-slate-600 space-y-1 list-disc list-inside">
+                                        {selectedProperty.rules.map((r) => (
+                                            <li key={r}>{r}</li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+
+                            <div className="mt-6 flex gap-3">
+                                <a
+                                    href={`tel:${selectedProperty.phone.replace(/\s/g, '')}`}
+                                    className="flex-1 py-2.5 border border-slate-300 text-slate-700 rounded-xl text-xs font-semibold text-center hover:bg-slate-50 transition flex items-center justify-center gap-1.5"
+                                >
+                                    <Phone className="w-3.5 h-3.5" /> Call Owner
+                                </a>
+                                <motion.button
+                                    whileHover={{ scale: 1.02 }}
+                                    whileTap={{ scale: 0.97 }}
+                                    disabled={selectedProperty.availableBeds < 1}
+                                    onClick={() => startBooking(selectedProperty)}
+                                    className="flex-1 py-2.5 bg-gradient-to-r from-sky-600 to-blue-600 text-white rounded-xl text-xs font-semibold hover:from-sky-500 hover:to-blue-500 shadow-md shadow-sky-500/20 transition disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none disabled:cursor-not-allowed"
+                                >
+                                    Reserve Bed (₹1,000)
+                                </motion.button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* ---------------- Booking modal ---------------- */}
+            <AnimatePresence>
+                {bookingProperty && (
+                    <motion.div
+                        key="booking-backdrop"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.2 }}
+                        className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+                    >
+                        <motion.div
+                            key="booking-dialog"
+                            initial={{ opacity: 0, scale: 0.94, y: 16 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                            transition={SPRING}
+                            className="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl border border-slate-200/80"
+                            role="dialog"
+                            aria-modal="true"
+                        >
+                            {bookingResult ? (
+                                <motion.div
+                                    initial={{ opacity: 0, scale: 0.95 }}
+                                    animate={{ opacity: 1, scale: 1 }}
+                                    className="space-y-3"
+                                >
+                                    <motion.div
+                                        initial={{ scale: 0.5, rotate: -15 }}
+                                        animate={{ scale: 1, rotate: 0 }}
+                                        transition={SPRING}
+                                    >
+                                        <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
+                                    </motion.div>
+                                    <h3 className="font-display text-base font-bold text-slate-900">Bed reserved!</h3>
+                                    <p className="text-xs text-slate-500">
+                                        A bed at <span className="font-semibold">{bookingProperty.title}</span> is held for you until{' '}
+                                        <span className="font-semibold">
+                                            {new Date(bookingResult.expiresAt).toLocaleString('en-IN', {
+                                                dateStyle: 'medium',
+                                                timeStyle: 'short'
+                                            })}
+                                        </span>
+                                        . Call the owner to arrange your visit.
+                                    </p>
+                                    <p className="text-[11px] text-slate-400">
+                                        Token reference #{bookingResult.tokenId}. No real payment has been taken yet.
+                                    </p>
+                                    <motion.button
+                                        whileTap={{ scale: 0.97 }}
+                                        onClick={closeBooking}
+                                        className="w-full mt-2 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition"
+                                    >
+                                        Close
+                                    </motion.button>
+                                </motion.div>
+                            ) : (
+                                <div className="space-y-4 text-left">
+                                    <div className="text-center">
+                                        <div className="w-10 h-10 rounded-full bg-sky-50 text-sky-600 flex items-center justify-center mx-auto">
+                                            <IndianRupee className="w-5 h-5" />
+                                        </div>
+                                        <h3 className="font-display text-base font-bold text-slate-900 mt-3">Hold a bed for 48 hours</h3>
+                                        <p className="text-xs text-slate-600 mt-1 font-medium">{bookingProperty.title}</p>
+                                        <p className="text-xs text-slate-500 mt-1">
+                                            ₹1,000 refundable token. The bed is released automatically if the hold expires.
+                                        </p>
+                                    </div>
+
+                                    <div className="space-y-3 text-xs">
+                                        <Field label="Your name" error={bookingErrors.name}>
+                                            <input
+                                                type="text"
+                                                value={bookingForm.name}
+                                                onChange={(e) => setBookingForm((f) => ({ ...f, name: e.target.value }))}
+                                                className={inputCls}
+                                            />
+                                        </Field>
+                                        <Field label="Mobile number" error={bookingErrors.phone}>
+                                            <input
+                                                type="text"
+                                                placeholder="+91 98765 43210"
+                                                value={bookingForm.phone}
+                                                onChange={(e) => setBookingForm((f) => ({ ...f, phone: e.target.value }))}
+                                                className={inputCls}
+                                            />
+                                        </Field>
+                                        {bookingErrors.form && (
+                                            <p className="text-[11px] text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                                                {bookingErrors.form}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="flex gap-2">
+                                        <button
+                                            onClick={closeBooking}
+                                            className="flex-1 py-2.5 border border-slate-300 rounded-xl text-xs font-semibold hover:bg-slate-50 transition"
+                                        >
+                                            Cancel
+                                        </button>
+                                        <motion.button
+                                            whileTap={{ scale: 0.97 }}
+                                            onClick={confirmBooking}
+                                            disabled={bookingBusy}
+                                            className="flex-1 py-2.5 bg-gradient-to-r from-sky-600 to-blue-600 text-white rounded-xl text-xs font-semibold disabled:opacity-60 flex items-center justify-center gap-1.5 shadow-md shadow-sky-500/20"
+                                        >
+                                            {bookingBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                            Reserve bed
+                                        </motion.button>
+                                    </div>
+                                    <p className="text-[10px] text-slate-400 text-center">
+                                        Demo mode: the reservation is saved but no money is charged.
+                                    </p>
+                                </div>
+                            )}
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
             <Toast message={toast} onClose={() => setToast('')} />
         </div>
+        </MotionConfig>
     );
 }
