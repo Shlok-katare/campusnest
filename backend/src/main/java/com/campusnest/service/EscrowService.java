@@ -8,6 +8,7 @@ import com.campusnest.entity.EscrowToken;
 import com.campusnest.entity.Property;
 import com.campusnest.repository.EscrowTokenRepository;
 import com.campusnest.repository.PropertyRepository;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +32,7 @@ public class EscrowService {
     }
 
     /** Reserves one bed for 48 hours. The property row is locked so the last bed cannot be double-booked. */
+    @CacheEvict(value = "listings", allEntries = true)
     @Transactional
     public EscrowResponseDto reserve(ReservationRequestDto req) {
         Property property = properties.findByIdForUpdate(req.propertyId())
@@ -68,6 +70,7 @@ public class EscrowService {
     }
 
     /** Frees beds whose 48-hour hold has run out. Called by {@link com.campusnest.config.EscrowExpiryJob}. */
+    @CacheEvict(value = "listings", allEntries = true)
     @Transactional
     public int releaseExpired() {
         var expired = tokens.findByStatusAndExpiresAtBefore(EscrowStatus.HELD, Instant.now());

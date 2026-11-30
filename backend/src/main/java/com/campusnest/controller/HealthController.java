@@ -10,9 +10,9 @@ import java.util.Map;
 @RequestMapping("/api/health")
 public class HealthController {
 
-    /** Used by Render's health check and for quick "is the API awake?" tests. */
+    /** Used by Render/UptimeRobot health checks without waking Neon PostgreSQL. */
     @GetMapping
     public Map<String, String> health() {
-        return Map.of("status", "UP");
+        return Map.of("status", "UP", "service", "CampusNest");
     }
 }

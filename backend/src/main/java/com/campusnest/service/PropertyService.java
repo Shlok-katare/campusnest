@@ -10,6 +10,8 @@ import com.campusnest.entity.Property;
 import com.campusnest.entity.VerificationStatus;
 import com.campusnest.repository.PeerBountyClaimRepository;
 import com.campusnest.repository.PropertyRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -42,6 +44,7 @@ public class PropertyService {
      * Filters in memory. That is fine for the few hundred listings a campus app has; switch to a
      * database query (JPA Specification) once the table grows into the many thousands.
      */
+    @Cacheable("listings")
     @Transactional(readOnly = true)
     public List<PropertyResponseDto> search(PropertySearchCriteria c) {
         String q = c.q() == null ? "" : c.q().trim().toLowerCase(Locale.ROOT);
@@ -69,6 +72,7 @@ public class PropertyService {
     }
 
     /** Every new listing starts as PENDING_VERIFICATION. Only an admin can mark it verified. */
+    @CacheEvict(value = "listings", allEntries = true)
     @Transactional
     public PropertyResponseDto create(PropertyRequestDto dto) {
         boolean landlord = dto.source() == ListingOrigin.DIRECT_LANDLORD;
@@ -111,6 +115,7 @@ public class PropertyService {
     }
 
     /** Marks a listing verified and credits the scout bounty if there is one. Safe to call twice. */
+    @CacheEvict(value = "listings", allEntries = true)
     @Transactional
     public PropertyResponseDto verify(Long id) {
         Property p = properties.findById(id)

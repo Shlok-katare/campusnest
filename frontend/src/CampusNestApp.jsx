@@ -28,7 +28,8 @@ import {
     Wallet,
     ImagePlus,
     Sparkles,
-    ChevronDown
+    ChevronDown,
+    MessageCircle
 } from 'lucide-react';
 import {
     AnimatePresence,
@@ -43,6 +44,7 @@ import {
 import { AnimatedCounter, FadeInView, SPRING, useTypewriterPlaceholder } from './motion';
 import { api, ApiError } from './api';
 import { MAX_PHOTOS, optimizedImage, prepareImage, uploadConfigured, uploadImage } from './upload';
+import { getOptimizedImageUrl } from './utils/optimizeImage';
 
 /* ------------------------------------------------------------------ */
 /* Constants                                                           */
@@ -304,14 +306,17 @@ function PropertyCard({ property, saved, onToggleSave, onOpen, index }) {
                 className="relative h-48 bg-slate-200 overflow-hidden group cursor-pointer"
             >
                 <img
-                    src={optimizedImage(property.images[0], 800)}
+                    src={getOptimizedImageUrl(property.images?.[0], 600, 400)}
                     alt={property.title}
                     loading="lazy"
-                    className="w-full h-full object-cover group-hover:scale-[1.06] transition duration-500 ease-out"
+                    className="w-full h-full object-cover group-hover:scale-105 transition duration-500 ease-out"
                 />
                 <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-950/65 via-slate-950/20 to-transparent" />
-                <div className="absolute top-3 left-3 flex flex-col items-start gap-1.5">
+                <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 max-w-[78%]">
                     <StatusBadge status={property.status} />
+                    <span className="bg-white/95 backdrop-blur-md text-sky-800 text-[10px] font-bold px-2 py-0.5 rounded-md shadow">
+                        {property.gender === 'Any' ? 'Co-ed' : property.gender}
+                    </span>
                     {isNewListing(property) && (
                         <span className="bg-gradient-to-r from-sky-600 to-blue-600 text-white text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md shadow">
                             New
@@ -353,11 +358,11 @@ function PropertyCard({ property, saved, onToggleSave, onOpen, index }) {
                     </motion.span>
                 </motion.button>
                 <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
-                    <span className="bg-slate-950/65 backdrop-blur-md text-white text-[11px] font-medium px-2.5 py-1 rounded-lg border border-white/10">
-                        {property.submitterRole}
+                    <span className="bg-slate-950/70 backdrop-blur-md text-white text-[11px] font-medium px-2.5 py-1 rounded-lg border border-white/10 truncate">
+                        {property.distance}
                     </span>
-                    {property.images.length > 1 && (
-                        <span className="bg-slate-950/65 backdrop-blur-md text-white/90 text-[10px] font-semibold px-2 py-0.5 rounded-md">
+                    {property.images?.length > 1 && (
+                        <span className="bg-slate-950/65 backdrop-blur-md text-white/90 text-[10px] font-semibold px-2 py-0.5 rounded-md shrink-0">
                             {property.images.length} photos
                         </span>
                     )}
@@ -382,23 +387,31 @@ function PropertyCard({ property, saved, onToggleSave, onOpen, index }) {
                     >
                         {property.title}
                     </h3>
-                    <p className="text-xs text-slate-500 flex items-center gap-1 mt-1">
-                        <MapPin className="w-3.5 h-3.5 text-sky-500/80 shrink-0" />
-                        <span className="line-clamp-1">
-                            {property.distance} • {property.hub}
+                    <p className="text-xs text-slate-500 flex items-center justify-between gap-2 mt-1">
+                        <span className="flex items-center gap-1 min-w-0">
+                            <MapPin className="w-3.5 h-3.5 text-sky-500/80 shrink-0" />
+                            <span className="truncate">{property.hub}</span>
+                        </span>
+                        <span className="text-[11px] text-slate-500 shrink-0 tabular-nums">
+                            Deposit: {formatINR(property.deposit)}
                         </span>
                     </p>
 
                     <div className="mt-3 flex flex-wrap gap-1.5">
-                        <span className="text-[11px] bg-sky-50 text-sky-700 border border-sky-100 px-2 py-0.5 rounded-md font-semibold">
-                            {property.gender === 'Any' ? 'Co-ed' : property.gender}
-                        </span>
-                        {property.amenities.slice(0, 3).map((a) => (
-                            <span key={a} className="text-[11px] bg-slate-100/90 text-slate-600 px-2 py-0.5 rounded-md">
-                                {a}
+                        {property.amenities?.some((a) => /meal|food|mess/i.test(a)) && (
+                            <span className="text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md font-semibold">
+                                Mess / Food Included
                             </span>
-                        ))}
-                        {property.amenities.length > 3 && (
+                        )}
+                        {property.amenities
+                            ?.filter((a) => !/meal|food|mess/i.test(a))
+                            .slice(0, 3)
+                            .map((a) => (
+                                <span key={a} className="text-[11px] bg-slate-100/90 text-slate-600 px-2 py-0.5 rounded-md">
+                                    {a}
+                                </span>
+                            ))}
+                        {property.amenities?.length > 3 && (
                             <span className="text-[11px] text-slate-400 px-1 py-0.5">
                                 +{property.amenities.length - 3}
                             </span>
@@ -406,7 +419,7 @@ function PropertyCard({ property, saved, onToggleSave, onOpen, index }) {
                     </div>
                 </div>
 
-                <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between">
+                <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                     <span
                         className={`text-xs font-semibold flex items-center gap-1.5 ${
                             property.availableBeds > 0 ? 'text-emerald-700' : 'text-rose-600'
@@ -421,14 +434,30 @@ function PropertyCard({ property, saved, onToggleSave, onOpen, index }) {
                             ? `${property.availableBeds} ${property.availableBeds === 1 ? 'bed' : 'beds'} open`
                             : 'Fully booked'}
                     </span>
-                    <motion.button
-                        whileHover={{ scale: 1.03 }}
-                        whileTap={{ scale: 0.96 }}
-                        onClick={() => onOpen(property)}
-                        className={`px-3.5 py-1.5 bg-gradient-to-r from-slate-900 to-blue-900 hover:from-blue-600 hover:to-indigo-600 text-white text-xs font-semibold rounded-xl shadow-sm transition-all ${focusRing}`}
-                    >
-                        View Details
-                    </motion.button>
+                    <div className="flex items-center gap-1.5">
+                        {property.phone && (
+                            <a
+                                href={`https://wa.me/91${property.phone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(
+                                    `Hi! I'm interested in "${property.title}" (ID #${property.id}, ${property.sharing}, ${formatINR(property.rent)}/mo) on CampusNest.`
+                                )}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold rounded-xl transition ${focusRing}`}
+                            >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                                Enquire
+                            </a>
+                        )}
+                        <motion.button
+                            whileHover={{ scale: 1.03 }}
+                            whileTap={{ scale: 0.96 }}
+                            onClick={() => onOpen(property)}
+                            className={`px-3 py-1.5 bg-gradient-to-r from-slate-900 to-blue-900 hover:from-blue-600 hover:to-indigo-600 text-white text-xs font-semibold rounded-xl shadow-sm transition-all ${focusRing}`}
+                        >
+                            View Details
+                        </motion.button>
+                    </div>
                 </div>
             </div>
         </motion.div>
@@ -810,7 +839,7 @@ export default function CampusNestApp() {
     const loadProperties = useCallback(async () => {
         setLoading(true);
         setLoadError('');
-        const slowTimer = setTimeout(() => setSlowLoad(true), 4000);
+        const slowTimer = setTimeout(() => setSlowLoad(true), 2500);
         try {
             setProperties(await api.listProperties());
         } catch (err) {
@@ -1618,8 +1647,8 @@ export default function CampusNestApp() {
                                             <div className="flex items-start gap-3 bg-sky-50 border border-sky-100 text-sky-800 text-xs rounded-xl p-3">
                                                 <Loader2 className="w-4 h-4 animate-spin shrink-0 mt-0.5" />
                                                 <p>
-                                                    Waking up the server. Free hosting can take up to a minute on the first
-                                                    visit. Your rooms will appear as soon as it is ready.
+                                                    Waking up the CampusNest database — your listings will appear in a
+                                                    moment...
                                                 </p>
                                             </div>
                                         )}
